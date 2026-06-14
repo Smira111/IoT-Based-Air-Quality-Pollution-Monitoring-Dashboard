@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>IoT Air Quality Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0d1117;--surface:#161b22;--border:#30363d;
+    --text:#e6edf3;--muted:#8b949e;
+    --green:#40c057;--yellow:#fab005;--orange:#fd7e14;
+    --red:#fa5252;--purple:#cc5de8;--blue:#74c0fc;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh}
+
+  /* ── Header ── */
+  header{
+    background:linear-gradient(135deg,#1a1f2e,#0d1117);
+    border-bottom:1px solid var(--border);
+    padding:18px 24px;
+    display:flex;align-items:center;justify-content:space-between;
+    position:sticky;top:0;z-index:100;
+  }
+  header h1{font-size:1.3rem;font-weight:700;letter-spacing:.5px}
+  header h1 span{color:var(--blue)}
+  #status-dot{width:10px;height:10px;border-radius:50%;background:var(--green);
+    box-shadow:0 0 8px var(--green);animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+  #last-update{font-size:.75rem;color:var(--muted)}
+
+  /* ── Layout ── */
+  main{max-width:1400px;margin:0 auto;padding:20px}
+
+  /* ── Alert Banner ── */
+  #alert-banner{
+    display:none;border-radius:10px;padding:14px 20px;margin-bottom:20px;
+    font-weight:600;font-size:.95rem;border-left:4px solid;
+    animation:slideIn .4s ease;
+  }
+  @keyframes slideIn{from{transform:translateY(-10px);opacity:0}to{transform:translateY(0);opacity:1}}
+
+  /* ── Cards grid ── */
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;margin-bottom:20px}
+  .card{
+    background:var(--surface);border:1px solid var(--border);border-radius:12px;
+    padding:18px;position:relative;overflow:hidden;transition:transform .2s;
+  }
+  .card:hover{transform:translateY(-2px)}
+  .card-label{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+  .card-value{font-size:2rem;font-weight:700;line-height:1}
+  .card-unit{font-size:.75rem;color:var(--muted);margin-top:4px}
+  .card-accent{position:absolute;bottom:0;left:0;height:3px;width:100%}
+
+  /* AQI Card special */
+  #aqi-card{border-color:var(--blue)}
+  #aqi-card .card-value{font-size:2.8rem}
+
+  /* ── AQI Gauge ── */
+  .gauge-wrap{background:var(--surface);border:1px solid var(--border);border-radius:12px;
+    padding:20px;margin-bottom:20px;display:flex;align-items:center;gap:30px;flex-wrap:wrap}
+  .gauge-canvas{max-width:260px;max-height:130px}
+  .aqi-legend{display:flex;flex-direction:column;gap:8px}
+  .leg-item{display:flex;align-items:center;gap:8px;font-size:.8rem}
+  .leg-dot{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+  #aqi-category-label{font-size:1.4rem;font-weight:700;margin-top:6px}
+
+  /* ── Charts grid ── */
+  .charts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px}
+  @media(max-width:800px){.charts{grid-template-columns:1fr}}
+  .chart-box{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px}
+  .chart-box h3{font-size:.85rem;color:var(--muted);margin-bottom:14px;text-transform:uppercase;letter-spacing:.5px}
+  .chart-box canvas{max-height:220px}
+
+  /* ── Stats row ── */
+  .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px;margin-bottom:20px}
+  .stat-box{background:var(--surface);border:1px solid var(--border);border-radius:12px;
+    padding:14px;text-align:center}
+  .stat-box .num{font-size:1.6rem;font-weight:700;color:var(--blue)}
+  .stat-box .lbl{font-size:.7rem;color:var(--muted);margin-top:4px;text-transform:uppercase}
+
+  /* ── Table ── */
+  .table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:12px;
+    padding:20px;overflow-x:auto}
+  .table-wrap h3{font-size:.85rem;color:var(--muted);margin-bottom:14px;text-transform:uppercase}
+  table{width:100%;border-collapse:collapse;font-size:.82rem}
+  th{color:var(--muted);font-weight:600;padding:8px 12px;text-align:left;
+    border-bottom:1px solid var(--border);white-space:nowrap}
+  td{padding:8px 12px;border-bottom:1px solid #21262d}
+  tr:last-child td{border-bottom:none}
+  tr:hover td{background:#1c2128}
+  .badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:.72rem;font-weight:600}
+
+  /* Scrollbar */
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:#0d1117}
+  ::-webkit-scrollbar-thumb{background:#30363d;border-radius:3px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🌿 IoT Air Quality <span>Dashboard</span></h1>
+  <div style="display:flex;align-items:center;gap:12px">
+    <div id="status-dot"></div>
+    <span id="last-update" style="color:var(--muted);font-size:.8rem">Connecting…</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- Alert banner -->
+  <div id="alert-banner"></div>
+
+  <!-- Live Cards -->
+  <div class="cards">
+    <div class="card" id="aqi-card">
+      <div class="card-label">Air Quality Index</div>
+      <div class="card-value" id="c-aqi">—</div>
+      <div class="card-unit" id="c-cat">—</div>
+      <div class="card-accent" id="c-aqi-bar" style="background:var(--blue)"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">PM2.5</div>
+      <div class="card-value" id="c-pm25" style="color:var(--red)">—</div>
+      <div class="card-unit">µg/m³</div>
+      <div class="card-accent" style="background:var(--red)"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">PM10</div>
+      <div class="card-value" id="c-pm10" style="color:var(--orange)">—</div>
+      <div class="card-unit">µg/m³</div>
+      <div class="card-accent" style="background:var(--orange)"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Gas (MQ135)</div>
+      <div class="card-value" id="c-gas" style="color:var(--yellow)">—</div>
+      <div class="card-unit">Raw ADC</div>
+      <div class="card-accent" style="background:var(--yellow)"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Temperature</div>
+      <div class="card-value" id="c-temp" style="color:var(--green)">—</div>
+      <div class="card-unit">°C</div>
+      <div class="card-accent" style="background:var(--green)"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Humidity</div>
+      <div class="card-value" id="c-hum" style="color:var(--purple)">—</div>
+      <div class="card-unit">%</div>
+      <div class="card-accent" style="background:var(--purple)"></div>
+    </div>
+  </div>
+
+  <!-- AQI Gauge -->
+  <div class="gauge-wrap">
+    <div>
+      <canvas id="gaugeChart" class="gauge-canvas" width="260" height="130"></canvas>
+      <div id="aqi-category-label" style="color:var(--blue);margin-top:8px;text-align:center">—</div>
+    </div>
+    <div class="aqi-legend">
+      <div style="color:var(--muted);font-size:.8rem;margin-bottom:4px;font-weight:600">AQI SCALE</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#40c057"></div>0-50 Good</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#fab005"></div>51-100 Moderate</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#fd7e14"></div>101-150 Unhealthy</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#fa5252"></div>151-200 Poor</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#cc5de8"></div>201-300 Very Poor</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#aaa"></div>300+ Hazardous</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts">
+    <div class="chart-box">
+      <h3>PM2.5 / PM10 Trend</h3>
+      <canvas id="pmChart"></canvas>
+    </div>
+    <div class="chart-box">
+      <h3>AQI Over Time</h3>
+      <canvas id="aqiChart"></canvas>
+    </div>
+    <div class="chart-box">
+      <h3>Temperature & Humidity</h3>
+      <canvas id="thChart"></canvas>
+    </div>
+    <div class="chart-box">
+      <h3>Category Distribution</h3>
+      <canvas id="catChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats" id="stats-row" style="margin-bottom:20px"></div>
+
+  <!-- History Table -->
+  <div class="table-wrap">
+    <h3>Recent Readings</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Timestamp</th><th>PM2.5</th><th>PM10</th>
+          <th>Gas</th><th>Temp</th><th>Hum</th>
+          <th>AQI</th><th>Category</th><th>Alert</th>
+        </tr>
+      </thead>
+      <tbody id="hist-body"></tbody>
+    </table>
+  </div>
+
+</main>
+
+<script>
+// ── Chart defaults ────────────────────────────────────────────
+Chart.defaults.color = '#8b949e';
+Chart.defaults.borderColor = '#30363d';
+Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
+const TRANS = { duration: 400 };
+
+const CAT_COLORS = {
+  "Good":"#40c057","Moderate":"#fab005","Unhealthy":"#fd7e14",
+  "Poor":"#fa5252","Very Poor":"#cc5de8","Hazardous":"#555"
+};
+
+function aqiColor(v){
+  if(v<=50) return "#40c057";
+  if(v<=100) return "#fab005";
+  if(v<=150) return "#fd7e14";
+  if(v<=200) return "#fa5252";
+  if(v<=300) return "#cc5de8";
+  return "#555";
+}
+
+// ── Gauge Chart ───────────────────────────────────────────────
+const gaugeCtx = document.getElementById('gaugeChart').getContext('2d');
+const gaugeChart = new Chart(gaugeCtx, {
+  type:'doughnut',
+  data:{
+    datasets:[{
+      data:[0,500],
+      backgroundColor:['#74c0fc','#21262d'],
+      borderWidth:0, circumference:180, rotation:270,
+    }]
+  },
+  options:{
+    responsive:true, cutout:'78%',
+    plugins:{legend:{display:false},tooltip:{enabled:false}},
+    animation:TRANS
+  }
+});
+
+// ── Line Charts ───────────────────────────────────────────────
+function mkLine(id, datasets, yLabel){
+  return new Chart(document.getElementById(id).getContext('2d'),{
+    type:'line',
+    data:{labels:[],datasets},
+    options:{
+      responsive:true,maintainAspectRatio:true,
+      plugins:{legend:{labels:{boxWidth:12}}},
+      scales:{
+        x:{ticks:{maxTicksLimit:6,maxRotation:0}},
+        y:{title:{display:true,text:yLabel}}
+      },
+      animation:TRANS, tension:.4,
+    }
+  });
+}
+
+const pmChart = mkLine('pmChart',[
+  {label:'PM2.5',data:[],borderColor:'#fa5252',backgroundColor:'rgba(250,82,82,.1)',fill:true,pointRadius:2},
+  {label:'PM10', data:[],borderColor:'#fd7e14',backgroundColor:'rgba(253,126,20,.1)',fill:true,pointRadius:2},
+],'µg/m³');
+
+const aqiChart = mkLine('aqiChart',[
+  {label:'AQI',data:[],borderColor:'#74c0fc',backgroundColor:'rgba(116,192,252,.15)',fill:true,pointRadius:2},
+],'AQI Value');
+
+const thChart = mkLine('thChart',[
+  {label:'Temp °C', data:[], borderColor:'#63e6be', pointRadius:2, yAxisID:'y'},
+  {label:'Humidity %', data:[], borderColor:'#da77f2', pointRadius:2, yAxisID:'y1', borderDash:[5,3]},
+],'');
+thChart.options.scales.y1 = {position:'right',title:{display:true,text:'%'},grid:{drawOnChartArea:false}};
+
+const catChart = new Chart(document.getElementById('catChart').getContext('2d'),{
+  type:'doughnut',
+  data:{labels:[],datasets:[{data:[],backgroundColor:[],borderWidth:2,borderColor:'#0d1117'}]},
+  options:{responsive:true,plugins:{legend:{position:'right',labels:{boxWidth:12,padding:14}}},animation:TRANS}
+});
+
+// ── Helpers ───────────────────────────────────────────────────
+const MAX_POINTS = 40;
+function pushData(chart, label, ...values){
+  chart.data.labels.push(label);
+  values.forEach((v,i)=>{ chart.data.datasets[i].data.push(v); });
+  if(chart.data.labels.length > MAX_POINTS){
+    chart.data.labels.shift();
+    chart.data.datasets.forEach(d=>d.data.shift());
+  }
+  chart.update('none');
+}
+
+function timeStr(ts){ return ts ? ts.split(' ')[1]?.slice(0,5) || ts : new Date().toLocaleTimeString().slice(0,5); }
+
+// ── Alert Banner ──────────────────────────────────────────────
+function showAlert(data){
+  const el = document.getElementById('alert-banner');
+  if(data.alert === 'YES'){
+    el.style.display = 'block';
+    el.style.background = data.color+'22';
+    el.style.borderColor = data.color;
+    el.style.color = data.color;
+    el.innerHTML = `⚠️ ALERT: Air Quality is <strong>${data.category}</strong> — AQI ${data.aqi} | PM2.5: ${data.pm25} µg/m³ | Limit outdoor exposure and wear a mask.`;
+  } else {
+    el.style.display = 'none';
+  }
+}
+
+// ── Update live cards ─────────────────────────────────────────
+function updateCards(d){
+  document.getElementById('c-aqi').textContent  = d.aqi;
+  document.getElementById('c-cat').textContent  = d.category;
+  document.getElementById('c-pm25').textContent = d.pm25;
+  document.getElementById('c-pm10').textContent = d.pm10;
+  document.getElementById('c-gas').textContent  = d.gas_raw;
+  document.getElementById('c-temp').textContent = d.temperature;
+  document.getElementById('c-hum').textContent  = d.humidity;
+  document.getElementById('c-aqi-bar').style.background = d.color;
+  document.getElementById('aqi-category-label').textContent = d.category;
+  document.getElementById('aqi-category-label').style.color = d.color;
+
+  // Gauge
+  gaugeChart.data.datasets[0].data = [d.aqi, Math.max(0, 500-d.aqi)];
+  gaugeChart.data.datasets[0].backgroundColor[0] = d.color;
+  gaugeChart.update('none');
+}
+
+// ── Fetch live reading ────────────────────────────────────────
+async function fetchLive(){
+  try{
+    const r = await fetch('/api/live');
+    const d = await r.json();
+    const t = timeStr(d.timestamp);
+
+    updateCards(d);
+    showAlert(d);
+
+    pushData(pmChart,  t, d.pm25, d.pm10);
+    pushData(aqiChart, t, d.aqi);
+    thChart.data.labels.push(t);
+    thChart.data.datasets[0].data.push(d.temperature);
+    thChart.data.datasets[1].data.push(d.humidity);
+    if(thChart.data.labels.length > MAX_POINTS){
+      thChart.data.labels.shift();
+      thChart.data.datasets.forEach(ds=>ds.data.shift());
+    }
+    thChart.update('none');
+
+    document.getElementById('last-update').textContent = 'Last update: ' + (d.timestamp || new Date().toLocaleTimeString());
+  } catch(e){ console.error('Live fetch error',e); }
+}
+
+// ── Fetch history & stats ─────────────────────────────────────
+async function fetchHistory(){
+  try{
+    const [hist, stats] = await Promise.all([
+      fetch('/api/history').then(r=>r.json()),
+      fetch('/api/stats').then(r=>r.json()),
+    ]);
+
+    // Table
+    const tbody = document.getElementById('hist-body');
+    tbody.innerHTML = '';
+    [...hist].reverse().slice(0,20).forEach(row=>{
+      const color = CAT_COLORS[row.category]||'#aaa';
+      const alertBadge = row.alert==='YES'
+        ? `<span class="badge" style="background:#fa525222;color:#fa5252">⚠ ALERT</span>`
+        : `<span class="badge" style="background:#40c05722;color:#40c057">OK</span>`;
+      tbody.innerHTML += `
+        <tr>
+          <td>${row.timestamp}</td>
+          <td>${row.pm25}</td><td>${row.pm10}</td>
+          <td>${row.gas_raw}</td><td>${row.temperature}°C</td><td>${row.humidity}%</td>
+          <td><strong>${row.aqi}</strong></td>
+          <td><span class="badge" style="background:${color}33;color:${color}">${row.category}</span></td>
+          <td>${alertBadge}</td>
+        </tr>`;
+    });
+
+    // Category donut
+    if(stats.categories){
+      const cats = Object.keys(stats.categories);
+      const vals = Object.values(stats.categories);
+      catChart.data.labels = cats;
+      catChart.data.datasets[0].data = vals;
+      catChart.data.datasets[0].backgroundColor = cats.map(c=>CAT_COLORS[c]||'#aaa');
+      catChart.update('none');
+    }
+
+    // Stats row
+    if(stats.total){
+      document.getElementById('stats-row').innerHTML = `
+        <div class="stat-box"><div class="num">${stats.total}</div><div class="lbl">Total Readings</div></div>
+        <div class="stat-box"><div class="num">${stats.avg_aqi}</div><div class="lbl">Avg AQI</div></div>
+        <div class="stat-box"><div class="num" style="color:#fa5252">${stats.max_aqi}</div><div class="lbl">Peak AQI</div></div>
+        <div class="stat-box"><div class="num">${stats.avg_pm25}</div><div class="lbl">Avg PM2.5</div></div>
+        <div class="stat-box"><div class="num" style="color:#fa5252">${stats.alerts}</div><div class="lbl">Alerts</div></div>
+      `;
+    }
+  } catch(e){ console.error('History error',e); }
+}
+
+// ── Polling ───────────────────────────────────────────────────
+fetchLive();
+fetchHistory();
+setInterval(fetchLive,   4000);   // new reading every 4 s
+setInterval(fetchHistory, 12000); // refresh table/stats every 12 s
+</script>
+</body>
+</html>

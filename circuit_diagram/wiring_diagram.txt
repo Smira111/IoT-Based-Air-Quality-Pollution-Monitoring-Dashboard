@@ -1,0 +1,126 @@
+╔══════════════════════════════════════════════════════════════════════════╗
+║     IoT Air Quality Monitor — Circuit Wiring Diagram (ESP32)            ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+                        ┌─────────────────────┐
+                        │        ESP32        │
+                        │   DevKit v1 (38pin) │
+                        │                     │
+    MQ135 ──────────────┤ GPIO 34 (ADC)       │
+    DHT22 ──────────────┤ GPIO 4  (DATA)      │
+    SDS011 TX ──────────┤ GPIO 16 (RX2)       │
+    SDS011 RX ──────────┤ GPIO 17 (TX2)       │
+    BUZZER ─────────────┤ GPIO 26             │
+    LED GREEN ──────────┤ GPIO 27             │
+    LED YELLOW ─────────┤ GPIO 14             │
+    LED RED ────────────┤ GPIO 12             │
+    OLED SDA ───────────┤ GPIO 21 (I2C SDA)   │
+    OLED SCL ───────────┤ GPIO 22 (I2C SCL)   │
+                        │                     │
+    5V Power ───────────┤ VIN (5V)            │
+    GND ────────────────┤ GND                 │
+                        └─────────────────────┘
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  COMPONENT 1: MQ135 Air Quality Sensor
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    MQ135 Module          ESP32
+    ┌──────────┐
+    │  VCC  ───┼──────────► 5V / 3.3V
+    │  GND  ───┼──────────► GND
+    │  AO   ───┼──────────► GPIO 34  (Analog, ADC1_CH6)
+    │  DO   ───┼──────────► [Optional, not used in this code]
+    └──────────┘
+
+    Note: MQ135 requires 5V for heater; AO output may need voltage divider
+    if using strict 3.3V ADC. A 10kΩ + 20kΩ voltage divider is recommended.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  COMPONENT 2: DHT22 Temperature & Humidity Sensor
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    DHT22                 ESP32
+    ┌──────────┐
+    │  VCC  ───┼──────────► 3.3V
+    │  DATA ───┼──┬────────► GPIO 4
+    │  NC   ───┼  │
+    │  GND  ───┼  └─[10kΩ]─► 3.3V  (pull-up resistor)
+    └──────────┘
+
+    Note: Pull-up resistor (10kΩ) between DATA and VCC is mandatory.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  COMPONENT 3: SDS011 PM2.5 / PM10 Laser Particle Sensor
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    SDS011                ESP32
+    ┌──────────┐
+    │  VCC  ───┼──────────► 5V
+    │  GND  ───┼──────────► GND
+    │  TX   ───┼──────────► GPIO 16 (RX2) — sensor sends data here
+    │  RX   ───┼──────────► GPIO 17 (TX2) — commands to sensor
+    └──────────┘
+
+    Baud rate: 9600 | Protocol: UART | Data packet: 10 bytes
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  COMPONENT 4: Active Buzzer Alert
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    BUZZER                ESP32
+    ┌──────────┐
+    │  VCC  ───┼──────────► GPIO 26 (via NPN transistor or direct if 3.3V rated)
+    │  GND  ───┼──────────► GND
+    └──────────┘
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  COMPONENT 5: LED Indicators
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    Each LED uses a 220Ω current-limiting resistor in series.
+
+    GPIO 27 ──[220Ω]──► GREEN  LED (+) ──► GND   [GOOD]
+    GPIO 14 ──[220Ω]──► YELLOW LED (+) ──► GND   [MODERATE]
+    GPIO 12 ──[220Ω]──► RED    LED (+) ──► GND   [POOR/HAZARDOUS]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  COMPONENT 6: OLED Display (Optional, 0.96" I2C SSD1306)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    OLED                  ESP32
+    ┌──────────┐
+    │  VCC  ───┼──────────► 3.3V
+    │  GND  ───┼──────────► GND
+    │  SDA  ───┼──────────► GPIO 21
+    │  SCL  ───┼──────────► GPIO 22
+    └──────────┘
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  POWER SUPPLY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    Option A: USB 5V adapter via Micro-USB port on ESP32 DevKit
+    Option B: 5V / 2A DC power supply → VIN pin
+    Option C: Li-Ion 3.7V battery + TP4056 charger module → BAT pin
+
+    Estimated consumption: ~350 mA (ESP32 + all sensors active)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  WOKWI SIMULATION NOTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    1. Go to https://wokwi.com/
+    2. Create new project → Select "ESP32"
+    3. Add components: MQ135 (use potentiometer to simulate), DHT22, LED x3, Buzzer
+    4. Wire according to this diagram
+    5. Paste arduino_code/air_quality_monitor.ino
+    6. Click RUN → observe Serial Monitor and LED behavior
+    7. Screenshot the simulation for GitHub
+
+    Tinkercad alternative (Arduino UNO):
+    1. https://www.tinkercad.com → Circuits → Create new
+    2. Add Arduino UNO, potentiometer (simulate MQ135), DHT11, LEDs, buzzer
+    3. Paste simplified Arduino UNO version of the sketch
+    4. Start Simulation → take screenshot

@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+venv/
+env/
+.venv/
+
+# Environment / secrets — NEVER commit API keys!
+.env
+*.env
+secrets.py
+config_private.py
+
+# Data files (optional — remove if you want to commit sample data)
+# data/*.csv
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+
+# Generated outputs (keep charts for screenshots)
+# outputs/
